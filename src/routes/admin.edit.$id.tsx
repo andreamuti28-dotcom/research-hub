@@ -51,6 +51,8 @@ function EditPaper() {
           content: v.content,
           tags: v.tags,
           pdfUrl: v.pdfUrl ? v.pdfUrl : null,
+          pdfUrls: v.pdfUrls,
+          relatedSlugs: v.relatedSlugs,
           publishedDate: v.publishedDate,
           publishAt: v.publishAt ? v.publishAt : null,
           isPublished: v.isPublished,
@@ -83,7 +85,17 @@ function EditPaper() {
     );
   }
 
-  const p = paperQuery.data as typeof paperQuery.data & { publish_at?: string | null };
+  const p = paperQuery.data as typeof paperQuery.data & {
+    publish_at?: string | null;
+    pdf_urls?: unknown;
+    related_slugs?: string[] | null;
+  };
+  const rawPdfUrls =
+    p.pdf_urls && typeof p.pdf_urls === "object" && !Array.isArray(p.pdf_urls)
+      ? (p.pdf_urls as Record<string, unknown>)
+      : {};
+  const pdfUrls: Record<string, string> = {};
+  for (const [k, val] of Object.entries(rawPdfUrls)) if (typeof val === "string" && val) pdfUrls[k] = val;
   const publishAtLocal = p.publish_at
     ? new Date(p.publish_at).toISOString().slice(0, 16)
     : "";
@@ -94,6 +106,8 @@ function EditPaper() {
     content: p.content ?? "",
     tags: p.tags ?? [],
     pdfUrl: p.pdf_url ?? "",
+    pdfUrls,
+    relatedSlugs: p.related_slugs ?? [],
     publishedDate: p.published_date,
     publishAt: publishAtLocal,
     isPublished: p.is_published,

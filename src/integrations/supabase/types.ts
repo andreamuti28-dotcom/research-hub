@@ -154,6 +154,7 @@ export type Database = {
           language: string
           pdf_url: string | null
           pdf_urls: Json
+          related_slugs: string[]
           publish_at: string | null
           published_date: string
           slug: string
@@ -172,6 +173,7 @@ export type Database = {
           language?: string
           pdf_url?: string | null
           pdf_urls?: Json
+          related_slugs?: string[]
           publish_at?: string | null
           published_date?: string
           slug: string
@@ -190,6 +192,7 @@ export type Database = {
           language?: string
           pdf_url?: string | null
           pdf_urls?: Json
+          related_slugs?: string[]
           publish_at?: string | null
           published_date?: string
           slug?: string

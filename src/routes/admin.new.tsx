@@ -43,6 +43,8 @@ function NewPaper() {
           content: v.content,
           tags: v.tags,
           pdfUrl: v.pdfUrl ? v.pdfUrl : null,
+          pdfUrls: v.pdfUrls,
+          relatedSlugs: v.relatedSlugs,
           publishedDate: v.publishedDate,
           publishAt: v.publishAt ? v.publishAt : null,
           isPublished: v.isPublished,

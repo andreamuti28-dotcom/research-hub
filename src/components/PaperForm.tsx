@@ -10,6 +10,10 @@ export interface PaperFormValues {
   content: string;
   tags: string[];
   pdfUrl: string;
+  /** PDF per lingua: { it: url, en: url, ... }. Ha la precedenza su pdfUrl nel sito pubblico. */
+  pdfUrls: Record<string, string>;
+  /** Slug dei paper collegati, mostrati in fondo alla pagina pubblica. */
+  relatedSlugs: string[];
   publishedDate: string;
   publishAt: string; // datetime-local value, may be ""
   isPublished: boolean;
@@ -23,11 +27,25 @@ export const emptyPaperForm: PaperFormValues = {
   content: "",
   tags: [],
   pdfUrl: "",
+  pdfUrls: {},
+  relatedSlugs: [],
   publishedDate: new Date().toISOString().slice(0, 10),
   publishAt: "",
   isPublished: true,
   language: "it",
 };
+
+export const PDF_LANGS: Array<{ code: string; label: string }> = [
+  { code: "it", label: "Italiano" },
+  { code: "en", label: "English" },
+  { code: "de", label: "Deutsch" },
+  { code: "fr", label: "Français" },
+  { code: "es", label: "Español" },
+  { code: "zh", label: "中文" },
+  { code: "ru", label: "Русский" },
+  { code: "ar", label: "العربية" },
+  { code: "hi", label: "हिन्दी" },
+];
 
 export function PaperForm({
   initial,
@@ -44,9 +62,47 @@ export function PaperForm({
 }) {
   const [values, setValues] = useState<PaperFormValues>(initial);
   const [tagsInput, setTagsInput] = useState(initial.tags.join(", "));
+  const [relatedInput, setRelatedInput] = useState(initial.relatedSlugs.join(", "));
   const [uploading, setUploading] = useState(false);
+  const [langUploading, setLangUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const navigate = useNavigate();
+
+  const uploadPdf = async (file: File): Promise<string | null> => {
+    if (file.type !== "application/pdf") {
+      setUploadError("Solo file PDF sono accettati.");
+      return null;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError("Il file supera i 25 MB.");
+      return null;
+    }
+    setUploadError(null);
+    const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80)}`;
+    const { error: upErr } = await supabase.storage
+      .from("papers")
+      .upload(path, file, { contentType: "application/pdf", upsert: false });
+    if (upErr) {
+      setUploadError(upErr.message);
+      return null;
+    }
+    return supabase.storage.from("papers").getPublicUrl(path).data.publicUrl;
+  };
+
+  const handleLangUpload = async (lang: string, file: File) => {
+    setLangUploading(lang);
+    const url = await uploadPdf(file);
+    if (url) setValues((v) => ({ ...v, pdfUrls: { ...v.pdfUrls, [lang]: url } }));
+    setLangUploading(null);
+  };
+
+  const setLangUrl = (lang: string, url: string) =>
+    setValues((v) => {
+      const next = { ...v.pdfUrls };
+      if (url.trim()) next[lang] = url.trim();
+      else delete next[lang];
+      return { ...v, pdfUrls: next };
+    });
 
   const handleFileUpload = async (file: File) => {
     if (file.type !== "application/pdf") {
@@ -86,7 +142,11 @@ export function PaperForm({
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
-    onSubmit({ ...values, tags });
+    const relatedSlugs = relatedInput
+      .split(/[,\s]+/)
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    onSubmit({ ...values, tags, relatedSlugs });
   };
 
   return (
@@ -167,7 +227,7 @@ export function PaperForm({
             className={inputCls}
           />
         </Field>
-        <Field label="PDF del paper (opzionale)">
+        <Field label="PDF generico (opzionale, usato solo se manca il PDF per lingua)">
           <div className="space-y-2">
             <input
               type="file"
@@ -204,6 +264,61 @@ export function PaperForm({
         </Field>
       </div>
 
+
+      <div className="border border-surface-dark-muted p-4 space-y-3">
+        <span className="block font-mono text-[10px] uppercase tracking-widest text-surface-dark-foreground/60">
+          PDF per lingua (il sito mostra il PDF nella lingua del visitatore, altrimenti inglese, poi italiano)
+        </span>
+        {PDF_LANGS.map(({ code, label }) => (
+          <div key={code} className="grid grid-cols-[5.5rem_1fr_auto] gap-3 items-center">
+            <span className="font-mono text-[11px] text-surface-dark-foreground/80">
+              {code.toUpperCase()} · {label}
+            </span>
+            <input
+              value={values.pdfUrls[code] ?? ""}
+              onChange={(e) => setLangUrl(code, e.target.value)}
+              placeholder={`/pdf/${values.slug || "slug"}/${code}.pdf oppure URL completo`}
+              className={`${inputCls} py-1.5 text-xs`}
+            />
+            <div className="flex items-center gap-2">
+              <label className="cursor-pointer font-display text-[10px] font-bold uppercase tracking-wider px-2 py-1.5 bg-background text-foreground hover:bg-primary">
+                {langUploading === code ? "…" : "Carica"}
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  disabled={langUploading !== null}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleLangUpload(code, f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {values.pdfUrls[code] && (
+                <a
+                  href={values.pdfUrls[code]}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono text-[10px] uppercase tracking-widest text-primary"
+                >
+                  Apri
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+        {uploadError && <p className="font-mono text-[10px] text-destructive">{uploadError}</p>}
+      </div>
+
+      <Field label="Paper collegati (slug separati da virgola, compaiono in fondo alla pagina solo se già pubblicati)">
+        <input
+          value={relatedInput}
+          onChange={(e) => setRelatedInput(e.target.value)}
+          placeholder="quanto-option-pricing-hedging-inflattivo-cross-currencies, snb-tassi-negativi"
+          className={inputCls}
+        />
+      </Field>
 
       <Field label="Lingua del paper">
         <select

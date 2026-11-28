@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Paper, PaperLanguage } from "@/data/papers";
 
 const SELECT_COLS =
-  "id, slug, title, abstract, content, tags, pdf_url, pdf_urls, published_date, publish_at, is_published, views, downloads, language";
+  "id, slug, title, abstract, content, tags, pdf_url, pdf_urls, related_slugs, published_date, publish_at, is_published, views, downloads, language";
 
 function normalizePdfUrls(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -78,5 +78,24 @@ export const getPublishedPaperBySlug = createServerFn({ method: "GET" })
 
     if (error) throw new Error(error.message);
     if (!row) return null;
-    return { ...mapPaper(row), isPublished: true };
+
+    // Related papers chosen in the admin: only those already public are linked.
+    const relatedSlugs = ((row as { related_slugs?: string[] | null }).related_slugs ?? []).filter(
+      (s) => s && s !== data.slug,
+    );
+    let related: Array<{ slug: string; title: string; publishedDate: string }> = [];
+    if (relatedSlugs.length > 0) {
+      const { data: rel } = await supabaseAdmin
+        .from("papers")
+        .select("slug, title, published_date")
+        .in("slug", relatedSlugs)
+        .or(`is_published.eq.true,and(publish_at.not.is.null,publish_at.lte.${nowIso})`);
+      const bySlug = new Map((rel ?? []).map((r) => [r.slug, r]));
+      related = relatedSlugs
+        .map((s) => bySlug.get(s))
+        .filter((r): r is NonNullable<typeof r> => !!r)
+        .map((r) => ({ slug: r.slug, title: r.title, publishedDate: r.published_date }));
+    }
+
+    return { ...mapPaper(row), isPublished: true, related };
   });

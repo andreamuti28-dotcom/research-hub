@@ -37,6 +37,20 @@ const paperInputSchema = z.object({
   content: z.string().max(100_000).default(""),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   pdfUrl: z.string().trim().url("URL non valido").max(500).nullable().optional(),
+  pdfUrls: z
+    .record(
+      z.enum(["it", "en", "de", "fr", "es", "zh", "ru", "ar", "hi"]),
+      z
+        .string()
+        .trim()
+        .max(500)
+        .regex(/^(\/|https?:\/\/)\S+$/, "URL PDF non valido (usa /pdf/... o https://...)"),
+    )
+    .default({}),
+  relatedSlugs: z
+    .array(z.string().trim().regex(/^[a-z0-9-]+$/, "Slug collegato non valido").max(120))
+    .max(12)
+    .default([]),
   publishedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data non valida (YYYY-MM-DD)"),
   publishAt: z
     .string()
@@ -101,6 +115,8 @@ export const createPaper = createServerFn({ method: "POST" })
         content: data.content,
         tags: data.tags,
         pdf_url: data.pdfUrl ?? null,
+        pdf_urls: data.pdfUrls,
+        related_slugs: data.relatedSlugs,
         published_date: data.publishedDate,
         publish_at: data.publishAt ?? null,
         is_published: data.isPublished,
@@ -129,6 +145,8 @@ export const updatePaper = createServerFn({ method: "POST" })
         content: rest.content,
         tags: rest.tags,
         pdf_url: rest.pdfUrl ?? null,
+        pdf_urls: rest.pdfUrls,
+        related_slugs: rest.relatedSlugs.filter((s) => s !== rest.slug),
         published_date: rest.publishedDate,
         publish_at: rest.publishAt ?? null,
         is_published: rest.isPublished,

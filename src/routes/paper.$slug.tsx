@@ -227,11 +227,52 @@ function PaperDetail() {
         </div>
 
         {pdfUrl && <PdfPreview key={pdfUrl} url={pdfUrl} title={paper.title} t={t} />}
+
+        {paper.related && paper.related.length > 0 && (
+          <RelatedPapers items={paper.related} lang={lang} t={t} />
+        )}
       </article>
 
       <div className="flex-1" />
       <SiteFooter />
     </div>
+  );
+}
+
+function RelatedPapers({
+  items,
+  lang,
+  t,
+}: {
+  items: Array<{ slug: string; title: string; publishedDate: string }>;
+  lang: ReturnType<typeof useLanguage>["lang"];
+  t: ReturnType<typeof useT>;
+}) {
+  const titles = useTranslated(items.map((r) => r.title));
+  return (
+    <section className="mt-12 pt-8 border-t border-border">
+      <h2 className="font-display text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-4">
+        {t("paper.related")}
+      </h2>
+      <ul className="grid gap-3">
+        {items.map((r, i) => (
+          <li key={r.slug}>
+            <Link
+              to="/paper/$slug"
+              params={{ slug: r.slug }}
+              className="group flex items-baseline gap-4 hover:text-primary transition-colors"
+            >
+              <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                {formatDateShort(r.publishedDate, lang)}
+              </span>
+              <span className="font-display italic text-base leading-snug group-hover:underline">
+                {titles[i] ?? r.title}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
