@@ -60,7 +60,7 @@ export function PdfCanvasViewer({ url }: { url: string }) {
         setNumPages(doc.numPages);
 
         const dpr = window.devicePixelRatio || 1;
-        const targetH = Math.min(2200, Math.ceil(Math.max(window.screen.height, 900) * dpr));
+        const targetH = Math.min(3200, Math.ceil(Math.max(window.screen.height, 900) * dpr * 1.25));
 
         for (let i = 1; i <= doc.numPages; i++) {
           const page = await doc.getPage(i);
@@ -143,18 +143,42 @@ export function PdfCanvasViewer({ url }: { url: string }) {
   );
 }
 
-function useViewport() {
-  const [size, setSize] = useState(() => ({
-    w: typeof window === "undefined" ? 1200 : window.innerWidth,
-    h: typeof window === "undefined" ? 800 : window.innerHeight,
-  }));
+/**
+ * Size of the area actually available to the book. Measured on the element
+ * itself (not window.innerHeight), so mobile browser bars, notches and the
+ * on-screen keyboard never push the page outside the screen.
+ */
+function useElementSize<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setSize((prev) =>
+        Math.round(prev.w) === Math.round(r.width) && Math.round(prev.h) === Math.round(r.height)
+          ? prev
+          : { w: r.width, h: r.height },
+      );
+    };
+    update();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    window.visualViewport?.addEventListener("resize", update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+      window.visualViewport?.removeEventListener("resize", update);
+    };
   }, []);
-  return size;
+  return [ref, size] as const;
 }
+
+const ZOOMS = [1, 1.75, 2.5] as const;
 
 function BookReader({
   pages,
@@ -168,8 +192,14 @@ function BookReader({
   onClose: () => void;
 }) {
   const t = useT();
-  const { w, h } = useViewport();
-  const twoUp = w >= 900 && w > h * 1.05;
+  const [stageRef, stage] = useElementSize<HTMLDivElement>();
+  const [zoomIdx, setZoomIdx] = useState(0);
+  const zoom = ZOOMS[zoomIdx];
+  const zoomed = zoom > 1;
+  const w = stage.w;
+  const h = stage.h;
+  // Two pages side by side only on wide, landscape screens and when not zoomed.
+  const twoUp = !zoomed && w >= 860 && w > h * 1.05;
   const step = twoUp ? 2 : 1;
 
   // First visible page (0-based). In the open-book layout it is always even,
@@ -178,35 +208,52 @@ function BookReader({
   const [flip, setFlip] = useState<Flip | null>(null);
   const current = twoUp ? pos - (pos % 2) : pos;
 
-  const barH = 52;
-  const pad = w < 640 ? 12 : 32;
-  const availW = w - pad * 2;
-  const availH = h - barH - pad * 2;
-  const pageH = Math.floor(Math.min(availH, (twoUp ? availW / 2 : availW) / aspect));
+  const pad = w < 640 ? 8 : 28;
+  const availW = Math.max(0, w - pad * 2);
+  const availH = Math.max(0, h - pad * 2);
+  // Fit the page (or the spread) inside the stage, then apply the zoom.
+  const fitH = Math.min(availH, (twoUp ? availW / 2 : availW) / aspect);
+  const pageH = Math.max(0, Math.floor(fitH * zoom));
   const pageW = Math.floor(pageH * aspect);
 
   const total = numPages || pages.length;
   const canNext = current + step < total;
   const canPrev = current > 0;
 
+  // A tap after a swipe, or two quick taps, must not turn two pages.
+  const busy = useRef(false);
+
   const go = useCallback(
     (dir: "next" | "prev") => {
-      if (flip) return;
+      if (flip || busy.current) return;
       if (dir === "next" && !canNext) return;
       if (dir === "prev" && !canPrev) return;
       const to = dir === "next" ? current + step : Math.max(0, current - step);
+      busy.current = true;
+      if (zoomed) {
+        // Zoomed pages are scrolled, not flipped: change page instantly.
+        setPos(to);
+        stageRef.current?.scrollTo({ top: 0, left: 0 });
+        window.setTimeout(() => {
+          busy.current = false;
+        }, 150);
+        return;
+      }
       setFlip({ dir, from: current, to });
       window.setTimeout(() => {
         setPos(to);
         setFlip(null);
+        busy.current = false;
       }, FLIP_MS);
     },
-    [flip, canNext, canPrev, current, step],
+    [flip, canNext, canPrev, current, step, zoomed, stageRef],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      else if (e.key === "+" || e.key === "=") setZoomIdx((z) => Math.min(z + 1, ZOOMS.length - 1));
+      else if (e.key === "-") setZoomIdx((z) => Math.max(z - 1, 0));
       else if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
         e.preventDefault();
         go("next");
@@ -228,6 +275,13 @@ function BookReader({
   }, []);
 
   const touchX = useRef<number | null>(null);
+  const swipedAt = useRef(0);
+  const lastTap = useRef(0);
+  const tapTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (tapTimer.current) window.clearTimeout(tapTimer.current);
+  }, []);
+  const toggleZoom = () => setZoomIdx((z) => (z === 0 ? 1 : z === 1 ? 2 : 0));
 
   const label = useMemo(() => {
     const shown = flip ? flip.to : current;
@@ -342,8 +396,16 @@ function BookReader({
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col bg-[#0b0b0b]/95 backdrop-blur-sm"
+      style={{
+        height: "100dvh",
+        paddingTop: "env(safe-area-inset-top)",
+        paddingBottom: "env(safe-area-inset-bottom)",
+        paddingLeft: "env(safe-area-inset-left)",
+        paddingRight: "env(safe-area-inset-right)",
+      }}
       role="dialog"
       aria-modal="true"
+      dir="ltr"
       onContextMenu={(e) => e.preventDefault()}
     >
       <style>{`
@@ -352,12 +414,27 @@ function BookReader({
         @keyframes am-flip-back-in { from { transform: rotateY(-180deg); } to { transform: rotateY(0deg); } }
       `}</style>
 
-      <div
-        className="flex items-center justify-between px-4 text-[#d8b45a]"
-        style={{ height: barH }}
-      >
-        <span className="font-mono text-[11px] uppercase tracking-widest">{label}</span>
-        <div className="flex items-center gap-1">
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 px-2 sm:px-4 text-[#d8b45a]">
+        <span className="min-w-0 truncate font-mono text-[10px] sm:text-[11px] uppercase tracking-widest">
+          {label}
+        </span>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <ToolbarButton
+            label={t("paper.pdfZoomOut")}
+            disabled={zoomIdx === 0}
+            onClick={() => setZoomIdx((z) => Math.max(z - 1, 0))}
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M8 11h6M20 20l-4-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t("paper.pdfZoomIn")}
+            disabled={zoomIdx === ZOOMS.length - 1}
+            onClick={() => setZoomIdx((z) => Math.min(z + 1, ZOOMS.length - 1))}
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M8 11h6M11 8v6M20 20l-4-4" />
+          </ToolbarButton>
           <ToolbarButton label={t("paper.pdfPrev")} disabled={!canPrev} onClick={() => go("prev")}>
             <path d="M15 18l-6-6 6-6" />
           </ToolbarButton>
@@ -371,29 +448,56 @@ function BookReader({
       </div>
 
       <div
-        className="relative flex flex-1 items-center justify-center"
+        ref={stageRef}
+        className={`relative min-h-0 flex-1 ${zoomed ? "overflow-auto overscroll-contain" : "overflow-hidden flex items-center justify-center"}`}
+        style={{ WebkitOverflowScrolling: "touch" }}
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget && !zoomed) onClose();
         }}
         onTouchStart={(e) => {
-          touchX.current = e.touches[0]?.clientX ?? null;
+          touchX.current = zoomed || e.touches.length > 1 ? null : (e.touches[0]?.clientX ?? null);
         }}
         onTouchEnd={(e) => {
           const start = touchX.current;
           touchX.current = null;
           const end = e.changedTouches[0]?.clientX;
           if (start == null || end == null) return;
+          if (Math.abs(end - start) > 40) swipedAt.current = Date.now();
           if (end - start < -40) go("next");
           else if (end - start > 40) go("prev");
         }}
       >
         <div
-          className="relative cursor-pointer"
-          style={{ width: bookW, height: pageH, perspective: pageW * 4 }}
+          className={`relative ${zoomed ? "mx-auto my-2" : ""} ${zoomed ? "cursor-zoom-out" : "cursor-pointer"}`}
+          style={{
+            width: bookW,
+            height: pageH,
+            perspective: pageW * 4,
+            ...(zoomed ? { minWidth: bookW } : {}),
+          }}
           onClick={(e) => {
+            // The browser also sends a click at the end of a swipe: ignore it.
+            if (Date.now() - swipedAt.current < 500) return;
+            // One tap turns the page, a double tap zooms: wait briefly to tell them apart.
+            const now = Date.now();
+            const doubleTap = now - lastTap.current < 280;
+            lastTap.current = now;
+            if (tapTimer.current) {
+              window.clearTimeout(tapTimer.current);
+              tapTimer.current = null;
+            }
+            if (doubleTap) {
+              lastTap.current = 0;
+              toggleZoom();
+              return;
+            }
+            if (zoomed) return;
             const rect = e.currentTarget.getBoundingClientRect();
-            if (e.clientX - rect.left > rect.width / 2) go("next");
-            else go("prev");
+            const next = e.clientX - rect.left > rect.width / 2;
+            tapTimer.current = window.setTimeout(() => {
+              tapTimer.current = null;
+              go(next ? "next" : "prev");
+            }, 280);
           }}
         >
           {layers}

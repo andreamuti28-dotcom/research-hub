@@ -154,7 +154,9 @@
     font-family: var(--font-serif);
     overflow-y: auto;
     overflow-x: hidden;
+    overflow-x: clip;
     -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
@@ -162,9 +164,13 @@
     color: var(--color-foreground);
     font-family: var(--font-serif);
     -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
     min-height: 100dvh;
-    touch-action: pan-y;
+    /* manipulation keeps scrolling and pinch-zoom (needed to read on phones). */
+    touch-action: manipulation;
     overscroll-behavior-y: auto;
+    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   ::selection {
@@ -334,4 +340,49 @@ a:hover .am-arrow, button:hover .am-arrow, .am-lift:hover .am-arrow { transform:
 }
 .market-report-prose tr:nth-child(even) td {
   background: color-mix(in oklab, var(--color-foreground) 3%, transparent);
+}
+
+
+/* ---------------------------------------------------------------------------
+   Responsive safety net: long words, URLs and formulas never push the page
+   wider than the screen, on any device or browser.
+   ------------------------------------------------------------------------- */
+img,
+svg,
+video,
+canvas,
+iframe {
+  max-width: 100%;
+}
+img,
+video {
+  height: auto;
+}
+.prose-safe,
+.prose-safe :is(p, li, h1, h2, h3, h4, blockquote, a) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+/* Display formulas scroll sideways inside their own box instead of the page. */
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+  -webkit-overflow-scrolling: touch;
+}
+.katex-display > .katex {
+  white-space: nowrap;
+}
+/* Inline formulas wrap where KaTeX allows it (after = + - and similar). */
+.prose-safe .katex {
+  white-space: normal;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .katex-display > .katex {
+    font-size: 1em;
+  }
 }

@@ -16,14 +16,15 @@ export function SiteHeader() {
       className="sticky top-0 z-50 bg-brand text-brand-fg border-b border-brand-line"
       style={headerBg ? { backgroundColor: headerBg } : undefined}
     >
-      <div className="max-w-[1240px] mx-auto px-4 sm:px-8 h-14 sm:h-[60px] flex items-center justify-between gap-3">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-8 py-1.5 sm:py-0 sm:h-[60px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3">
         <Link
           to="/"
-          className="font-editorial text-lg sm:text-xl font-semibold truncate min-w-0 text-brand-fg hover:text-gold transition-colors"
+          className="order-1 h-11 sm:h-auto flex items-center font-editorial text-lg sm:text-xl font-semibold truncate min-w-0 text-brand-fg hover:text-gold transition-colors"
         >
           {name}
         </Link>
-        <div className="flex gap-3 sm:gap-7 items-center text-[13px] sm:text-sm font-display shrink-0">
+        {/* On phones the links get their own row, so name and links never squeeze each other. */}
+        <div className="order-3 sm:order-2 w-full sm:w-auto sm:ml-auto flex gap-5 sm:gap-7 items-center text-[13.5px] sm:text-sm font-display overflow-x-auto whitespace-nowrap pb-1.5 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Link
             to="/"
             className={NAV_LINK}
@@ -38,10 +39,10 @@ export function SiteHeader() {
           <Link to="/about" className={NAV_LINK} activeProps={{ className: NAV_ACTIVE }}>
             {t("nav.aboutPage")}
           </Link>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <LanguageToggle onBrand />
-            <ThemeToggle onBrand />
-          </div>
+        </div>
+        <div className="order-2 sm:order-3 flex shrink-0 items-center gap-1.5 sm:gap-2 sm:ml-4">
+          <LanguageToggle onBrand />
+          <ThemeToggle onBrand />
         </div>
       </div>
     </nav>

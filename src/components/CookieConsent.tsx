@@ -17,6 +17,7 @@ export function CookieConsent() {
       aria-modal="false"
       aria-live="polite"
       aria-label={t("cookie.dialogLabel")}
+      style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       className="fixed bottom-3 left-3 right-3 sm:bottom-4 sm:left-auto sm:right-4 sm:max-w-md z-[60] border border-border bg-background shadow-lg p-3 sm:p-4 animate-fade-up"
     >
       {!showPrefs ? (
@@ -32,25 +33,25 @@ export function CookieConsent() {
             </Link>
             .
           </p>
-          <div className="flex flex-nowrap items-stretch gap-1.5 sm:gap-2 sm:justify-end">
+          <div className="flex flex-wrap items-stretch gap-1.5 sm:gap-2 sm:justify-end">
             <button
               type="button"
               onClick={() => setShowPrefs(true)}
-              className="flex-1 sm:flex-none px-2 sm:px-3 py-1.5 text-[9px] sm:text-[11px] font-display uppercase tracking-wider border border-border hover:bg-muted transition-colors whitespace-nowrap"
+              className="flex-[1_1_auto] min-w-0 sm:flex-none px-2 sm:px-3 py-2 sm:py-1.5 text-[10px] sm:text-[11px] font-display uppercase tracking-wider border border-border hover:bg-muted transition-colors text-center leading-tight"
             >
               {t("cookie.manage")}
             </button>
             <button
               type="button"
               onClick={rejectAll}
-              className="flex-1 sm:flex-none px-2 sm:px-3 py-1.5 text-[9px] sm:text-[11px] font-display uppercase tracking-wider border border-border hover:bg-muted transition-colors whitespace-nowrap"
+              className="flex-[1_1_auto] min-w-0 sm:flex-none px-2 sm:px-3 py-2 sm:py-1.5 text-[10px] sm:text-[11px] font-display uppercase tracking-wider border border-border hover:bg-muted transition-colors text-center leading-tight"
             >
               {t("cookie.reject")}
             </button>
             <button
               type="button"
               onClick={acceptAll}
-              className="flex-1 sm:flex-none px-2 sm:px-3 py-1.5 text-[9px] sm:text-[11px] font-display font-bold uppercase tracking-wider bg-foreground text-background hover:bg-primary transition-colors whitespace-nowrap"
+              className="flex-[1_1_auto] min-w-0 sm:flex-none px-2 sm:px-3 py-2 sm:py-1.5 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider bg-foreground text-background hover:bg-primary transition-colors text-center leading-tight"
             >
               {t("cookie.accept")}
             </button>

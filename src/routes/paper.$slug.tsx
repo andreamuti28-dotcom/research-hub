@@ -157,7 +157,7 @@ function PaperDetail() {
     <div className="min-h-screen flex flex-col">
       <SiteHeader />
 
-      <article className="max-w-[52rem] mx-auto px-5 md:px-8 py-10 md:py-16 w-full">
+      <article className="prose-safe max-w-[52rem] mx-auto px-4 sm:px-5 md:px-8 py-8 sm:py-10 md:py-16 w-full min-w-0">
         <Link
           to="/archivio"
           className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors mb-8 inline-block"
@@ -175,7 +175,7 @@ function PaperDetail() {
               {paper.tags.map((tg: string) => `#${tg}`).join(" ")}
             </span>
           </div>
-          <h1 className="text-3xl md:text-4xl font-display font-bold tracking-tight leading-[1.1] text-balance italic mb-5">
+          <h1 className="text-[1.65rem] leading-[1.15] sm:text-3xl md:text-4xl font-display font-bold tracking-tight sm:leading-[1.1] text-balance italic mb-5">
             {tTitle}
           </h1>
           <p className="text-base md:text-lg text-muted-foreground leading-relaxed text-pretty">
@@ -260,12 +260,12 @@ function RelatedPapers({
             <Link
               to="/paper/$slug"
               params={{ slug: r.slug }}
-              className="group flex items-baseline gap-4 hover:text-primary transition-colors"
+              className="group flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 hover:text-primary transition-colors"
             >
               <span className="font-mono text-[11px] text-muted-foreground shrink-0">
                 {formatDateShort(r.publishedDate, lang)}
               </span>
-              <span className="font-display italic text-base leading-snug group-hover:underline">
+              <span className="min-w-0 font-display italic text-base leading-snug group-hover:underline">
                 {titles[i] ?? r.title}
               </span>
             </Link>

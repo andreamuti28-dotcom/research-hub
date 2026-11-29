@@ -317,7 +317,7 @@ function AboutPage() {
           </div>
 
           {/* ---------- Education, languages, certifications ---------- */}
-          <div className="am-stagger max-w-[1240px] mx-auto px-6 sm:px-8 pt-10 pb-14 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] items-start">
+          <div className="am-stagger max-w-[1240px] mx-auto px-6 sm:px-8 pt-10 pb-14 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))] items-start">
             <div className="bg-background rounded-2xl p-6">
               <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-primary font-display mb-2">
                 {eduLabel}
