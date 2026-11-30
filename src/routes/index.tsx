@@ -217,36 +217,39 @@ function Index() {
 
       {/* ---------- Hero: profile ---------- */}
       <section className="bg-brand text-brand-fg">
-        <div className="max-w-[1240px] mx-auto px-6 sm:px-8 pt-10 pb-12 md:pt-12 md:pb-14 flex flex-wrap gap-8 md:gap-12 items-center">
-          <div className="flex-[0_1_270px] min-w-[200px] am-fadein am-d1">
+        {/* Compact on phones: small photo beside the name, text underneath. */}
+        <div className="max-w-[1240px] mx-auto px-5 sm:px-8 pt-6 pb-7 sm:pt-9 sm:pb-10 md:pt-10 md:pb-11 grid grid-cols-[88px_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)] gap-x-4 sm:gap-x-10 lg:gap-x-12 gap-y-4 items-center">
+          <div className="am-fadein am-d1 sm:row-span-2 sm:self-center">
             <img
               src={portraitSrc}
               alt={t("about.portraitAlt", settings.name)}
-              className="w-full aspect-[4/5] object-cover rounded-2xl border border-brand-line bg-brand-2"
+              className="w-full aspect-[4/5] object-cover rounded-xl sm:rounded-2xl border border-brand-line bg-brand-2"
               style={{
                 objectPosition: `${settings.aboutPortraitPosX}% ${settings.aboutPortraitPosY}%`,
               }}
             />
           </div>
-          <div className="flex-[999_1_520px] min-w-0">
+          <div className="min-w-0 sm:self-end">
             {heroKicker && (
-              <p className="am-in text-[13px] font-semibold uppercase tracking-[0.1em] text-gold font-display">
+              <p className="am-in text-[11px] sm:text-[13px] font-semibold uppercase tracking-[0.1em] text-gold font-display">
                 {heroKicker}
               </p>
             )}
-            <h1 className="am-in am-d1 mt-4 font-editorial font-medium text-[40px] sm:text-[52px] lg:text-[58px] leading-none tracking-[-0.015em]">
+            <h1 className="am-in am-d1 mt-2 sm:mt-3 font-editorial font-medium text-[30px] sm:text-[42px] lg:text-[48px] leading-[1.02] tracking-[-0.015em]">
               {settings.name}
             </h1>
-            <p className="am-in am-d2 mt-5 font-editorial italic text-xl sm:text-[20px] leading-snug text-[#e6eeea] max-w-[640px]">
+            <p className="am-in am-d2 mt-2 sm:mt-4 font-editorial italic text-[15px] sm:text-[18px] leading-snug text-[#e6eeea] max-w-[640px]">
               {heroTagline}
             </p>
-            <p className="am-in am-d3 mt-5 text-[15.5px] leading-relaxed text-brand-muted max-w-[620px] font-display">
+          </div>
+          <div className="col-span-2 sm:col-span-1 sm:col-start-2 min-w-0 sm:self-start">
+            <p className="am-in am-d3 text-[14px] sm:text-[15px] leading-relaxed text-brand-muted max-w-[620px] font-display">
               {heroBio}
             </p>
-            <div className="am-in am-d4 flex flex-wrap gap-3 mt-8 font-display">
+            <div className="am-in am-d4 flex flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6 font-display">
               <Link
                 to="/archivio"
-                className="am-btn inline-flex items-center h-11 px-6 rounded-md bg-gold text-[#14171c] font-bold text-[15px]"
+                className="am-btn inline-flex items-center h-10 sm:h-11 px-5 sm:px-6 rounded-md bg-gold text-[#14171c] font-bold text-[14px] sm:text-[15px]"
               >
                 {t("home.hero.cta")}
               </Link>
@@ -255,7 +258,7 @@ function Index() {
                   href={settings.linkedinUrl}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="am-btn inline-flex items-center h-11 px-6 rounded-md border border-[#7fa494] text-brand-fg font-semibold text-[15px] hover:border-brand-fg"
+                  className="am-btn inline-flex items-center h-10 sm:h-11 px-5 sm:px-6 rounded-md border border-[#7fa494] text-brand-fg font-semibold text-[14px] sm:text-[15px] hover:border-brand-fg"
                 >
                   {t("common.linkedin")}
                 </a>
@@ -265,31 +268,31 @@ function Index() {
         </div>
 
         <div className="border-t border-brand-line">
-          <div className="am-in am-d5 max-w-[1240px] mx-auto px-6 sm:px-8 grid grid-cols-1 sm:grid-cols-3">
-            <div className="py-5 sm:pr-6 border-b sm:border-b-0 sm:border-r border-brand-line">
-              <p className="font-editorial text-[30px] font-medium leading-none tabular-nums">
+          <div className="am-in am-d5 max-w-[1240px] mx-auto px-5 sm:px-8 grid grid-cols-3">
+            <div className="py-3.5 sm:py-5 pr-3 sm:pr-6 border-r border-brand-line min-w-0">
+              <p className="font-editorial text-[22px] sm:text-[30px] font-medium leading-none tabular-nums">
                 {paperCount}
               </p>
-              <p className="mt-2 text-sm text-brand-muted font-display">{t("home.cred.papers")}</p>
+              <p className="mt-1.5 sm:mt-2 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">{t("home.cred.papers")}</p>
             </div>
             <a
               href={settings.forbesUrl || undefined}
               target={settings.forbesUrl ? "_blank" : undefined}
               rel="noreferrer noopener"
-              className="group py-5 sm:px-6 border-b sm:border-b-0 sm:border-r border-brand-line"
+              className="group py-3.5 sm:py-5 px-3 sm:px-6 border-r border-brand-line min-w-0"
             >
-              <p className="font-editorial text-[18px] font-medium leading-tight whitespace-pre-line group-hover:text-gold transition-colors">
+              <p className="font-editorial text-[13.5px] sm:text-[18px] font-medium leading-tight whitespace-pre-line group-hover:text-gold transition-colors">
                 {t("home.cred.forbesTitle")}
               </p>
-              <p className="mt-1.5 text-sm text-brand-muted font-display">
+              <p className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">
                 {t("home.cred.forbes")}
               </p>
             </a>
-            <div className="py-5 sm:pl-6">
-              <p className="font-editorial text-[18px] font-medium leading-tight whitespace-pre-line">
+            <div className="py-3.5 sm:py-5 pl-3 sm:pl-6 min-w-0">
+              <p className="font-editorial text-[13.5px] sm:text-[18px] font-medium leading-tight whitespace-pre-line">
                 {t("home.cred.clubTitle")}
               </p>
-              <p className="mt-1.5 text-sm text-brand-muted font-display">{t("home.cred.club")}</p>
+              <p className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">{t("home.cred.club")}</p>
             </div>
           </div>
         </div>

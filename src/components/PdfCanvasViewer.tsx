@@ -193,6 +193,26 @@ function BookReader({
 }) {
   const t = useT();
   const [stageRef, stage] = useElementSize<HTMLDivElement>();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [isFull, setIsFull] = useState(false);
+  const canFull =
+    typeof document !== "undefined" &&
+    !!(document.fullscreenEnabled || (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled);
+  useEffect(() => {
+    const on = () => setIsFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => {
+      document.removeEventListener("fullscreenchange", on);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  const toggleFull = () => {
+    const el = rootRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else if (el.requestFullscreen) void el.requestFullscreen().catch(() => {});
+    else el.webkitRequestFullscreen?.();
+  };
   const [zoomIdx, setZoomIdx] = useState(0);
   const zoom = ZOOMS[zoomIdx];
   const zoomed = zoom > 1;
@@ -208,7 +228,8 @@ function BookReader({
   const [flip, setFlip] = useState<Flip | null>(null);
   const current = twoUp ? pos - (pos % 2) : pos;
 
-  const pad = w < 640 ? 8 : 28;
+  // Small margins: the page should use as much of the screen as possible.
+  const pad = w < 640 ? 2 : w < 1024 ? 8 : 14;
   const availW = Math.max(0, w - pad * 2);
   const availH = Math.max(0, h - pad * 2);
   // Fit the page (or the spread) inside the stage, then apply the zoom.
@@ -395,6 +416,7 @@ function BookReader({
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-[100] flex flex-col bg-[#0b0b0b]/95 backdrop-blur-sm"
       style={{
         height: "100dvh",
@@ -414,7 +436,7 @@ function BookReader({
         @keyframes am-flip-back-in { from { transform: rotateY(-180deg); } to { transform: rotateY(0deg); } }
       `}</style>
 
-      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 px-2 sm:px-4 text-[#d8b45a]">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-2 sm:px-4 text-[#d8b45a]">
         <span className="min-w-0 truncate font-mono text-[10px] sm:text-[11px] uppercase tracking-widest">
           {label}
         </span>
@@ -441,6 +463,15 @@ function BookReader({
           <ToolbarButton label={t("paper.pdfNext")} disabled={!canNext} onClick={() => go("next")}>
             <path d="M9 18l6-6-6-6" />
           </ToolbarButton>
+          {canFull && (
+            <ToolbarButton label={t("paper.pdfFullscreen")} onClick={toggleFull}>
+              {isFull ? (
+                <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+              ) : (
+                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+              )}
+            </ToolbarButton>
+          )}
           <ToolbarButton label={t("paper.pdfClose")} onClick={onClose}>
             <path d="M6 6l12 12M18 6L6 18" />
           </ToolbarButton>
