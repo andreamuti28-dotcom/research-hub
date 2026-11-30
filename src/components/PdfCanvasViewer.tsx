@@ -108,24 +108,30 @@ export function PdfCanvasViewer({ url }: { url: string }) {
           <p className="font-mono text-[10px] uppercase tracking-widest">{t("paper.pdfLoading")}</p>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="group relative mx-auto block cursor-pointer"
-          style={{ width: `min(100%, calc(min(72vh, 640px) * ${aspect}))` }}
-          aria-label={t("paper.pdfOpen")}
-        >
-          <img
-            src={cover}
-            alt=""
-            draggable={false}
-            className="block w-full h-auto shadow-[0_18px_40px_-12px_rgba(0,0,0,0.45)] transition-transform duration-300 group-hover:-translate-y-1"
-          />
-          <span className="absolute inset-x-0 bottom-4 mx-auto w-max rounded-full bg-black/70 px-4 py-1.5 font-mono text-[10px] uppercase tracking-widest text-[#d8b45a] opacity-90 transition-opacity group-hover:opacity-100">
+        <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="group relative mx-auto block cursor-pointer"
+            style={{ width: `min(100%, calc(min(72vh, 640px) * ${aspect}))` }}
+            aria-label={t("paper.pdfOpen")}
+          >
+            <img
+              src={cover}
+              alt=""
+              draggable={false}
+              className="block w-full h-auto shadow-[0_18px_40px_-12px_rgba(0,0,0,0.45)] transition-transform duration-300 group-hover:-translate-y-1"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="mt-5 rounded-full bg-[#111] px-5 py-2 font-mono text-[11px] uppercase tracking-widest text-[#d8b45a] transition-colors hover:bg-black"
+          >
             {t("paper.pdfOpen")}
             {numPages > 0 ? ` · ${numPages}` : ""}
-          </span>
-        </button>
+          </button>
+        </div>
       )}
 
       {open &&
