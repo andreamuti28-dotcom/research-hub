@@ -128,7 +128,7 @@ function PaperDetail() {
 
   const [tTitle, tAbstract] = useTranslated([paper.title, paper.abstract]);
 
-  const { blocks: rawBlocks, toc: rawToc } = useMemo(
+  const { blocks: rawBlocks } = useMemo(
     () => parseContent(paper.content),
     [paper.content],
   );
@@ -137,14 +137,6 @@ function PaperDetail() {
   const blocks = useMemo(
     () => rawBlocks.map((b, i) => ({ ...b, text: tBlockTexts[i] ?? b.text })),
     [rawBlocks, tBlockTexts],
-  );
-  const toc = useMemo(
-    () =>
-      rawToc.map((entry, i) => {
-        const idx = rawBlocks.findIndex((b) => b.type === "h2" && b.id === entry.id);
-        return { id: entry.id, text: idx >= 0 ? (tBlockTexts[idx] ?? entry.text) : entry.text };
-      }),
-    [rawToc, rawBlocks, tBlockTexts],
   );
   const readingMinutes = useMemo(() => estimateReadingMinutes(paper.content), [paper.content]);
   // The server renders Italian and the visitor's language is applied right
@@ -204,26 +196,6 @@ function PaperDetail() {
             )}
           </div>
 
-          {toc.length > 0 && (
-            <aside className="mt-12 border-t border-border pt-6">
-              <div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground mb-4">
-                  {t("paper.toc")}
-                </div>
-                <nav className="grid gap-2 border-l border-border pl-4 sm:grid-cols-2">
-                  {toc.map((entry) => (
-                    <a
-                      key={entry.id}
-                      href={`#${entry.id}`}
-                      className="block text-sm text-muted-foreground hover:text-foreground transition-colors leading-snug"
-                    >
-                      {entry.text}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            </aside>
-          )}
         </div>
 
         {pdfUrl && <PdfPreview key={pdfUrl} url={pdfUrl} title={paper.title} t={t} />}
