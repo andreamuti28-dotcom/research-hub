@@ -2,6 +2,13 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import {
+  DEFAULT_LANG,
+  isLocalizablePath,
+  isTranslatedPath,
+  localizePath,
+  splitLangPath,
+} from "./lib/locale";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -154,6 +161,44 @@ function apexToWwwRedirect(request: Request): Response | null {
   return new Response(null, { status: 301, headers: { location: url.toString() } });
 }
 
+// Language prefixes: /it/x is the Italian page at /x, /en is /en/, and pages
+// that never carry a prefix (admin, API, files) lose it.
+function languagePathRedirect(request: Request): Response | null {
+  const url = new URL(request.url);
+  const { lang, pathname, prefixed } = splitLangPath(url.pathname);
+  if (!prefixed) return null;
+  let target: string | null = null;
+  if (lang === DEFAULT_LANG) target = pathname;
+  else if (url.pathname === `/${lang}`) target = `/${lang}/`;
+  else if (!isLocalizablePath(pathname)) target = pathname;
+  if (target === null) return null;
+  url.pathname = target;
+  return new Response(null, { status: 301, headers: { location: url.toString() } });
+}
+
+// Papers whose address changed: the old address keeps working with a
+// permanent redirect, in every language.
+const RENAMED_PAPER_SLUGS: Record<string, string> = {
+  "optimal-hedging-ratio-grach": "optimal-hedging-ratio-garch",
+};
+
+function renamedPaperRedirect(request: Request): Response | null {
+  const url = new URL(request.url);
+  // PDFs moved with their paper (/pdf/<slug>/<lang>.pdf).
+  const pdf = /^\/pdf\/([^/]+)\/(.+)$/.exec(url.pathname);
+  const pdfTarget = pdf ? RENAMED_PAPER_SLUGS[pdf[1]] : undefined;
+  if (pdf && pdfTarget) {
+    url.pathname = `/pdf/${pdfTarget}/${pdf[2]}`;
+    return new Response(null, { status: 301, headers: { location: url.toString() } });
+  }
+  const { lang, pathname } = splitLangPath(url.pathname);
+  const m = /^\/paper\/([^/]+)\/?$/.exec(pathname);
+  const next = m ? RENAMED_PAPER_SLUGS[m[1]] : undefined;
+  if (!next) return null;
+  url.pathname = localizePath(`/paper/${next}`, lang);
+  return new Response(null, { status: 301, headers: { location: url.toString() } });
+}
+
 // Local development (vite dev) evaluates strings for HMR, so the strict CSP and
 // framing rules are not applied there.
 function isEditorPreview(request: Request): boolean {
@@ -180,6 +225,10 @@ function withSecurityHeaders(response: Response, request: Request): Response {
     headers.delete("Strict-Transport-Security");
   }
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (isDocument) {
+    const { lang, pathname } = splitLangPath(new URL(request.url).pathname);
+    headers.set("Content-Language", isTranslatedPath(pathname) ? lang : DEFAULT_LANG);
+  }
   if (isDocument && !preview) headers.set("Content-Security-Policy", CSP);
 
   // Belt-and-braces: admin surfaces must never be indexed.
@@ -242,7 +291,11 @@ export default {
 
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      const redirect = httpToHttpsRedirect(request) ?? apexToWwwRedirect(request);
+      const redirect =
+        httpToHttpsRedirect(request) ??
+        apexToWwwRedirect(request) ??
+        languagePathRedirect(request) ??
+        renamedPaperRedirect(request);
       if (redirect) return redirect;
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

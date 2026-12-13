@@ -1,4 +1,33 @@
+# andreamuti.com — independent finance research by Andrea Muti.
+# Every public page may be crawled, indexed and quoted by search engines and
+# AI assistants, with a link back to the source. Only the admin area and the
+# internal API are excluded.
+
 User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+
+# AI search and answer engines (they cite and link the pages they use).
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+
+# AI model training: allowed, so that assistants know this research and its author.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
 Allow: /
 Disallow: /admin
 Disallow: /admin/

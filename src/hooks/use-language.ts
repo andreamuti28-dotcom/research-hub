@@ -5,12 +5,20 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useRef,
   type ReactNode,
 } from "react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  LANGUAGES,
+  isLang,
+  isLocalizablePath,
+  langFromHref,
+  localizePath,
+  type Lang,
+} from "@/lib/locale";
 
-export const LANGUAGES = ["it", "en", "es", "de", "fr", "zh", "ru", "ar", "hi"] as const;
-export type Lang = (typeof LANGUAGES)[number];
+export { LANGUAGES, type Lang };
 export type LangDir = "ltr" | "rtl";
 
 const RTL_LANGUAGES: Lang[] = ["ar"];
@@ -112,10 +120,6 @@ const COUNTRY_LANG: Record<string, Lang> = {
 const BOT_RE =
   /bot|crawl|spider|slurp|bingpreview|mediapartners|facebookexternalhit|embedly|lighthouse|headless|google-inspectiontool|chrome-lighthouse/i;
 
-function isLang(v: unknown): v is Lang {
-  return typeof v === "string" && (LANGUAGES as readonly string[]).includes(v);
-}
-
 function readStoredLang(): Lang | null {
   try {
     const v = window.localStorage.getItem(STORAGE_KEY);
@@ -153,41 +157,73 @@ export function detectLanguage(): Lang {
   return COUNTRY_LANG[country] ?? "en";
 }
 
+/** Pre-translate the whole site into a language once per session (fire-and-forget). */
+function warmUp(next: Lang) {
+  if (next === "it" || warmedLanguages.has(next)) return;
+  warmedLanguages.add(next);
+  void import("@/lib/translate-warmup.functions")
+    .then(async (m) => {
+      // Each call handles a bounded slice, so resume until nothing is left.
+      for (let pass = 0; pass < 12; pass++) {
+        const res = await m.warmupTranslations({ data: { target: next } });
+        if (!res || res.done || res.remaining === 0) break;
+      }
+    })
+    .catch(() => warmedLanguages.delete(next));
+}
+
+/** True for crawlers and automated browsers: they always get the URL's language. */
+export function isAutomatedVisitor(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return BOT_RE.test(navigator.userAgent) || navigator.webdriver === true;
+}
+
+/**
+ * The language comes from the URL: no prefix is Italian, /en/… is English and
+ * so on. The server renders every page directly in its language, so search
+ * engines index each language version at its own address.
+ */
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  // The server always renders Italian (what search engines index); the
-  // visitor's language is applied right after hydration.
-  const [lang, setLangState] = useState<Lang>("it");
+  const router = useRouter();
+  // The location being shown (the previous one while the next page loads), so
+  // the page switches language only once its translations are ready.
+  const publicHref = useRouterState({
+    select: (s) => (s.resolvedLocation ?? s.location).publicHref,
+  });
+  const lang = langFromHref(publicHref);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = langDir(lang);
+    warmUp(lang);
   }, [lang]);
 
-  const applyLang = useCallback((next: Lang) => {
-    setLangState(next);
-    // Fire-and-forget: pre-translate the whole site into the chosen language so
-    // every page is served from the translation cache instead of translating
-    // on demand, page by page.
-    if (next !== "it" && !warmedLanguages.has(next)) {
-      warmedLanguages.add(next);
-      void import("@/lib/translate-warmup.functions")
-        .then(async (m) => {
-          // Each call handles a bounded slice, so resume until nothing is left.
-          for (let pass = 0; pass < 12; pass++) {
-            const res = await m.warmupTranslations({ data: { target: next } });
-            if (!res || res.done || res.remaining === 0) break;
-          }
-        })
-        .catch(() => warmedLanguages.delete(next));
-    }
-  }, []);
+  const goTo = useCallback(
+    (next: Lang, replace: boolean) => {
+      const loc = router.state.location;
+      if (!isLocalizablePath(loc.pathname)) return;
+      const hash = loc.hash ? `#${loc.hash}` : "";
+      void router.navigate({
+        href: `${localizePath(loc.pathname, next)}${loc.searchStr}${hash}`,
+        replace,
+        resetScroll: false,
+      });
+    },
+    [router],
+  );
 
-  // First load: the visitor's own choice if they made one, otherwise detect.
+  // First visit on an Italian (unprefixed) address: send people to their own
+  // language, as before. An address with a language prefix is always respected,
+  // and crawlers are never redirected.
+  const checked = useRef(false);
   useEffect(() => {
-    if (BOT_RE.test(navigator.userAgent) || navigator.webdriver) return;
-    const initial = readStoredLang() ?? detectLanguage();
-    if (initial !== "it") applyLang(initial);
-  }, [applyLang]);
+    if (checked.current) return;
+    checked.current = true;
+    if (isAutomatedVisitor()) return;
+    if (langFromHref(window.location.pathname) !== "it") return;
+    const preferred = readStoredLang() ?? detectLanguage();
+    if (preferred !== "it") goTo(preferred, true);
+  }, [goTo]);
 
   // A choice made from the language selector is remembered for next visits.
   const setLang = useCallback(
@@ -197,9 +233,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       } catch {
         /* storage unavailable: the choice lasts for this visit only */
       }
-      applyLang(next);
+      if (next !== lang) goTo(next, false);
     },
-    [applyLang],
+    [goTo, lang],
   );
 
   const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
@@ -214,10 +250,3 @@ export function useLanguage() {
   }
   return context;
 }
-
-export const langBootstrapScript = `
-(function(){try{
-  document.documentElement.lang = 'it';
-  document.documentElement.dir = 'ltr';
-}catch(e){}})();
-`;

@@ -12,7 +12,13 @@ const REPORT_TITLE = "Report giornaliero";
  */
 export async function syncMarketReportFromGoogleDocInternal(opts?: {
   documentId?: string;
-}): Promise<{ ok: true; title: string; documentId: string; syncedAt: string }> {
+}): Promise<{
+  ok: true;
+  title: string;
+  documentId: string;
+  syncedAt: string;
+  unchanged?: boolean;
+}> {
   const { data: settings } = await supabaseAdmin
     .from("site_settings")
     .select("market_doc_id")
@@ -26,6 +32,31 @@ export async function syncMarketReportFromGoogleDocInternal(opts?: {
 
   const doc = await fetchGoogleDocAsText(docId);
   if (!doc.text.trim()) throw new Error("Il documento Google è vuoto.");
+
+  // The document has not changed since the last sync: keep the report with its
+  // original date instead of republishing the same text as a new day's report.
+  const { data: current } = await supabaseAdmin
+    .from("market_reports")
+    .select("content")
+    .eq("is_current", true)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const unchanged =
+    ((current as { content?: string } | null)?.content ?? "").trim() === doc.text.trim();
+
+  const syncedAt = new Date().toISOString();
+  if (unchanged) {
+    await supabaseAdmin
+      .from("site_settings")
+      .update({
+        market_last_sync_at: syncedAt,
+        market_last_sync_file: doc.title,
+        market_doc_id: doc.documentId,
+      })
+      .eq("singleton", true);
+    return { ok: true, title: doc.title, documentId: doc.documentId, syncedAt, unchanged: true };
+  }
 
   const { error: demoteErr } = await supabaseAdmin
     .from("market_reports")
@@ -43,7 +74,6 @@ export async function syncMarketReportFromGoogleDocInternal(opts?: {
   });
   if (insertErr) throw new Error(insertErr.message);
 
-  const syncedAt = new Date().toISOString();
   await supabaseAdmin
     .from("site_settings")
     .update({
@@ -53,7 +83,7 @@ export async function syncMarketReportFromGoogleDocInternal(opts?: {
     })
     .eq("singleton", true);
 
-  return { ok: true, title: doc.title, documentId: doc.documentId, syncedAt };
+  return { ok: true, title: doc.title, documentId: doc.documentId, syncedAt, unchanged: false };
 }
 
 export const syncMarketReportFromGoogleDoc = createServerFn({ method: "POST" })
@@ -242,7 +272,21 @@ export const getLatestMarketReport = createServerFn({ method: "GET" }).handler(
       .limit(1)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return data ? rowToReport(data as Record<string, unknown>) : null;
+    if (!data) return null;
+    const report = rowToReport(data as Record<string, unknown>);
+    // The same text may have been stored again on later days (an unchanged
+    // source document): show the day it was first published.
+    const { data: first } = await supabaseAdmin
+      .from("market_reports")
+      .select("report_date")
+      .eq("content", report.content)
+      .order("report_date", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    const firstDate = (first as { report_date?: string } | null)?.report_date;
+    return firstDate && firstDate < report.reportDate
+      ? { ...report, reportDate: firstDate }
+      : report;
   },
 );
 

@@ -8,36 +8,57 @@ import { siteSettingsQuery } from "@/hooks/use-site-settings";
 import { useTranslated } from "@/hooks/use-translated";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SiteSettings, LanguageItem } from "@/lib/site-settings.functions";
-import { useT } from "@/lib/i18n";
-import { ogImageMeta } from "@/lib/og";
+import { i18n, useT } from "@/lib/i18n";
+import {
+  DEFAULT_LANG,
+  HREFLANG,
+  absoluteUrl,
+  langFromHref,
+  pageMeta,
+  seoLinks,
+} from "@/lib/locale";
+import { aboutBaseLabels, aboutTexts } from "@/lib/page-texts";
+import { primeTranslations } from "@/lib/translation-query";
+import { PERSON_ID, WEBSITE_ID } from "@/lib/profile";
 
 export const Route = createFileRoute("/about")({
-  head: () => ({
-    meta: [
-      { title: "Dott. Andrea Muti" },
-      {
-        name: "description",
-        content:
-          "Chi sono: formazione, lingue e certificazioni di Andrea Muti, ricercatore indipendente in finanza e mercati.",
-      },
-      { property: "og:title", content: "Dott. Andrea Muti" },
-      {
-        property: "og:description",
-        content: "Formazione, lingue e certificazioni di Andrea Muti.",
-      },
-      { property: "og:url", content: "https://www.andreamuti.com/about" },
-      { property: "og:type", content: "profile" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Dott. Andrea Muti" },
-      {
-        name: "twitter:description",
-        content: "Formazione, lingue e certificazioni di Andrea Muti.",
-      },
-      ...ogImageMeta(),
-    ],
-    links: [{ rel: "canonical", href: "https://www.andreamuti.com/about" }],
-  }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(siteSettingsQuery),
+  loader: async ({ context, location }) => {
+    const lang = langFromHref(location.publicHref);
+    const settings = await context.queryClient.ensureQueryData(siteSettingsQuery);
+    await primeTranslations(context.queryClient, lang, [aboutTexts(settings)]);
+    return { lang };
+  },
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const seo = seoLinks("/about", lang);
+    return {
+      meta: [
+        ...pageMeta({
+          title: i18n[lang]["seo.about.title"],
+          description: i18n[lang]["seo.about.description"],
+          type: "profile",
+        }),
+        { property: "profile:first_name", content: "Andrea" },
+        { property: "profile:last_name", content: "Muti" },
+        ...seo.meta,
+      ],
+      links: seo.links,
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "ProfilePage",
+            url: absoluteUrl("/about", lang),
+            name: i18n[lang]["seo.about.title"],
+            inLanguage: HREFLANG[lang],
+            isPartOf: { "@id": WEBSITE_ID },
+            mainEntity: { "@id": PERSON_ID },
+          }),
+        },
+      ],
+    };
+  },
   component: AboutPage,
 });
 
@@ -149,20 +170,8 @@ function RoleIcon({ name }: { name: (typeof ROLES)[number]["icon"] }) {
 function AboutPage() {
   const { data: settings } = useSuspenseQuery(siteSettingsQuery);
   const t = useT();
-  const baseLabels = [
-    settings.aboutBio,
-    settings.aboutRole,
-    settings.aboutKicker,
-    settings.aboutEducationLabel,
-    settings.aboutLanguagesLabel,
-    settings.aboutCertificationsLabel,
-  ];
-  const panelFlat = [
-    ...settings.aboutEducation.flatMap((e) => [e.name, e.detail ?? "", e.description ?? ""]),
-    ...settings.aboutLanguages.flatMap((l) => [l.name, "", l.description ?? ""]),
-    ...settings.aboutCertifications.flatMap((c) => [c.name, "", c.description ?? ""]),
-  ];
-  const all = useTranslated([...baseLabels, ...panelFlat]);
+  const baseLabels = aboutBaseLabels(settings);
+  const all = useTranslated(aboutTexts(settings));
   const [bio, role, kicker, eduLabel, langLabel, certLabel] = all;
   let cursor = baseLabels.length;
   const take = (n: number) => {

@@ -4,6 +4,7 @@ import { formatDate, pickPdfUrl } from "@/data/papers";
 import { useT } from "@/lib/i18n";
 import { useLanguage } from "@/hooks/use-language";
 import { useTranslated } from "@/hooks/use-translated";
+import { paperRowTexts } from "@/lib/page-texts";
 import { estimateReadingMinutes } from "@/lib/paper-reading";
 import { tagAccentColor } from "@/lib/paper-tags";
 
@@ -17,7 +18,7 @@ function truncate(text: string, max = 190) {
 export function PaperRow({ paper }: { paper: Paper }) {
   const t = useT();
   const { lang } = useLanguage();
-  const [title, abstract] = useTranslated([paper.title, paper.abstract]);
+  const [title, abstract] = useTranslated(paperRowTexts(paper));
   const accent = tagAccentColor(paper.tags ?? []);
   const minutes = estimateReadingMinutes(paper.content || paper.abstract);
   return (

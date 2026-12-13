@@ -7,14 +7,16 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { PaperRow } from "@/components/PaperRow";
 import { listPublishedPapers } from "@/lib/papers.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { useT } from "@/lib/i18n";
-import { useSiteSettings } from "@/hooks/use-site-settings";
+import { i18n, useT } from "@/lib/i18n";
+import { siteSettingsQuery, useSiteSettings } from "@/hooks/use-site-settings";
+import { DEFAULT_LANG, langFromHref, pageMeta, seoLinks } from "@/lib/locale";
+import { paperRowTexts } from "@/lib/page-texts";
+import { primeTranslations } from "@/lib/translation-query";
 import { useTranslated } from "@/hooks/use-translated";
 import { useDashboardLabels } from "@/hooks/use-dashboard-labels";
 import { Link } from "@tanstack/react-router";
 import { listPublishedDashboards } from "@/lib/dashboards.functions";
 import { dashboardPath } from "@/lib/dashboard-registry";
-import { ogImageMeta } from "@/lib/og";
 
 const archiveSearchSchema = z.object({
   tab: z.enum(["papers", "dashboards"]).optional().catch("papers"),
@@ -34,32 +36,32 @@ const dashboardsQuery = {
 
 export const Route = createFileRoute("/archivio")({
   validateSearch: archiveSearchSchema,
-  head: () => ({
-    meta: [
-      { title: "Archivio paper e dashboard interattive — Andrea Muti" },
-      {
-        name: "description",
-        content:
-          "Archivio completo dei paper di ricerca e delle dashboard interattive di Andrea Muti sui mercati finanziari.",
-      },
-      { property: "og:title", content: "Archivio paper e dashboard interattive — Andrea Muti" },
-      {
-        property: "og:description",
-        content: "Paper di ricerca e dashboard interattive sui mercati finanziari.",
-      },
-      { property: "og:url", content: "https://www.andreamuti.com/archivio" },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Archivio paper e dashboard interattive — Andrea Muti" },
-      {
-        name: "twitter:description",
-        content: "Paper di ricerca e dashboard interattive sui mercati finanziari.",
-      },
-      ...ogImageMeta(),
-    ],
-    links: [{ rel: "canonical", href: "https://www.andreamuti.com/archivio" }],
-  }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(papersQuery),
+  loader: async ({ context, location }) => {
+    const lang = langFromHref(location.publicHref);
+    const [papers, settings] = await Promise.all([
+      context.queryClient.ensureQueryData(papersQuery),
+      context.queryClient.ensureQueryData(siteSettingsQuery),
+    ]);
+    await primeTranslations(context.queryClient, lang, [
+      [settings.archiveDisclaimer],
+      ...papers.map(paperRowTexts),
+    ]);
+    return { lang };
+  },
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const seo = seoLinks("/archivio", lang);
+    return {
+      meta: [
+        ...pageMeta({
+          title: i18n[lang]["seo.archive.title"],
+          description: i18n[lang]["seo.archive.description"],
+        }),
+        ...seo.meta,
+      ],
+      links: seo.links,
+    };
+  },
   component: Archivio,
 });
 

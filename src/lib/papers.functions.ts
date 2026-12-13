@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Paper, PaperLanguage } from "@/data/papers";
 
 const SELECT_COLS =
-  "id, slug, title, abstract, content, tags, pdf_url, pdf_urls, related_slugs, published_date, publish_at, is_published, views, downloads, language";
+  "id, slug, title, abstract, content, tags, pdf_url, pdf_urls, related_slugs, published_date, publish_at, is_published, views, downloads, language, updated_at";
 
 function normalizePdfUrls(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -29,6 +29,7 @@ function mapPaper(row: {
   views: number;
   downloads: number;
   language: string | null;
+  updated_at?: string | null;
 }): Paper {
   return {
     id: row.id,
@@ -40,6 +41,7 @@ function mapPaper(row: {
     pdfUrl: row.pdf_url,
     pdfUrls: normalizePdfUrls(row.pdf_urls),
     publishedDate: row.published_date,
+    updatedAt: row.updated_at ?? null,
     isPublished: row.is_published,
     views: row.views,
     downloads: row.downloads,

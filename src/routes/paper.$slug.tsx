@@ -8,21 +8,38 @@ import { formatDateShort, pickPdfUrl } from "@/data/papers";
 import { getPublishedPaperBySlug } from "@/lib/papers.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { parseContent, renderMathHtml, estimateReadingMinutes } from "@/lib/paper-reading";
-import { useT } from "@/lib/i18n";
 import { useLanguage } from "@/hooks/use-language";
 import { useTranslated } from "@/hooks/use-translated";
-import { ogImageMeta } from "@/lib/og";
+import { OG_IMAGE } from "@/lib/og";
+import { i18n, useT } from "@/lib/i18n";
+import {
+  DEFAULT_LANG,
+  HREFLANG,
+  SITE_URL,
+  absoluteUrl,
+  langFromHref,
+  pageMeta,
+  seoLinks,
+} from "@/lib/locale";
+import { paperRowTexts } from "@/lib/page-texts";
+import { primeTranslations } from "@/lib/translation-query";
+import { PERSON_ID, WEBSITE_ID } from "@/lib/profile";
 
 export const Route = createFileRoute("/paper/$slug")({
-  loader: async ({ params }) => {
+  loader: async ({ params, context, location }) => {
+    const lang = langFromHref(location.publicHref);
     const paper = await getPublishedPaperBySlug({ data: { slug: params.slug } });
     if (!paper) throw notFound();
-    return { paper };
+    const [[title, abstract]] = await primeTranslations(context.queryClient, lang, [
+      paperRowTexts(paper),
+      parseContent(paper.content).blocks.map((b) => b.text),
+      (paper.related ?? []).map((r) => r.title),
+    ]);
+    return { paper, lang, title, abstract };
   },
   head: ({ params, loaderData }) => {
     const paper = loaderData?.paper;
-    const url = `https://www.andreamuti.com/paper/${params.slug}`;
-    if (!paper) {
+    if (!paper || !loaderData) {
       return {
         meta: [
           { title: "Paper non trovato — Andrea Muti" },
@@ -30,38 +47,82 @@ export const Route = createFileRoute("/paper/$slug")({
         ],
       };
     }
+    const { lang, title, abstract } = loaderData;
+    const path = `/paper/${params.slug}`;
+    const url = absoluteUrl(path, lang);
+    const seo = seoLinks(path, lang);
+    const pdf = pickPdfUrl(paper, lang);
+    const pdfAbs = pdf ? new URL(pdf, SITE_URL).toString() : null;
+    const modified =
+      paper.updatedAt && paper.updatedAt.slice(0, 10) > paper.publishedDate
+        ? paper.updatedAt
+        : paper.publishedDate;
+    const strings = i18n[lang];
     return {
       meta: [
-        { title: `${paper.title} — Andrea Muti` },
-        { name: "description", content: paper.abstract },
-        { property: "og:title", content: paper.title },
-        { property: "og:description", content: paper.abstract },
-        { property: "og:type", content: "article" },
-        { property: "og:url", content: url },
+        ...pageMeta({
+          title: `${title} — Andrea Muti`,
+          description: abstract,
+          socialTitle: title,
+          type: "article",
+        }),
+        ...seo.meta,
         { property: "article:published_time", content: paper.publishedDate },
-        { property: "article:author", content: "Andrea Muti" },
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: paper.title },
-        { name: "twitter:description", content: paper.abstract },
-        ...ogImageMeta(),
+        { property: "article:modified_time", content: modified },
+        { property: "article:author", content: `${SITE_URL}/about` },
+        ...paper.tags.map((tag) => ({ property: "article:tag", content: tag })),
+        // Bibliographic tags read by Google Scholar and reference managers.
+        { name: "citation_title", content: title },
+        { name: "citation_author", content: "Muti, Andrea" },
+        { name: "citation_publication_date", content: paper.publishedDate.replace(/-/g, "/") },
+        { name: "citation_online_date", content: paper.publishedDate.replace(/-/g, "/") },
+        { name: "citation_language", content: HREFLANG[lang] },
+        { name: "citation_abstract_html_url", content: url },
+        ...(paper.tags.length
+          ? [{ name: "citation_keywords", content: paper.tags.join("; ") }]
+          : []),
+        ...(pdfAbs ? [{ name: "citation_pdf_url", content: pdfAbs }] : []),
       ],
-      links: [{ rel: "canonical", href: url }],
+      links: seo.links,
       scripts: [
         {
           type: "application/ld+json",
           children: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "Article",
-            headline: paper.title,
-            description: paper.abstract,
+            genre: "Research paper",
+            headline: title.length > 110 ? `${title.slice(0, 107)}…` : title,
+            name: title,
+            description: abstract,
             datePublished: paper.publishedDate,
+            dateModified: modified,
+            inLanguage: HREFLANG[lang],
+            url,
+            mainEntityOfPage: { "@type": "WebPage", "@id": url },
             author: {
               "@type": "Person",
+              "@id": PERSON_ID,
               name: "Andrea Muti",
-              url: "https://www.andreamuti.com/about",
+              url: `${SITE_URL}/about`,
             },
-            mainEntityOfPage: { "@type": "WebPage", "@id": url },
-            inLanguage: paper.language ?? "it",
+            publisher: { "@id": PERSON_ID },
+            isPartOf: { "@id": WEBSITE_ID },
+            image: [OG_IMAGE],
+            keywords: paper.tags.join(", "),
+            isAccessibleForFree: true,
+            ...(lang !== DEFAULT_LANG
+              ? { translationOfWork: { "@id": absoluteUrl(path, DEFAULT_LANG) } }
+              : {}),
+            ...(pdfAbs
+              ? {
+                  encoding: {
+                    "@type": "MediaObject",
+                    contentUrl: pdfAbs,
+                    encodingFormat: "application/pdf",
+                    inLanguage: HREFLANG[lang],
+                  },
+                }
+              : {}),
           }),
         },
         {
@@ -73,16 +134,16 @@ export const Route = createFileRoute("/paper/$slug")({
               {
                 "@type": "ListItem",
                 position: 1,
-                name: "Home",
-                item: "https://www.andreamuti.com/",
+                name: strings["nav.home"],
+                item: absoluteUrl("/", lang),
               },
               {
                 "@type": "ListItem",
                 position: 2,
-                name: "Archivio",
-                item: "https://www.andreamuti.com/archivio",
+                name: strings["nav.archive"],
+                item: absoluteUrl("/archivio", lang),
               },
-              { "@type": "ListItem", position: 3, name: paper.title, item: url },
+              { "@type": "ListItem", position: 3, name: title, item: url },
             ],
           }),
         },
@@ -126,12 +187,9 @@ function PaperDetail() {
     void supabase.rpc("increment_paper_views", { _slug: paper.slug });
   }, [paper.slug]);
 
-  const [tTitle, tAbstract] = useTranslated([paper.title, paper.abstract]);
+  const [tTitle, tAbstract] = useTranslated(paperRowTexts(paper));
 
-  const { blocks: rawBlocks } = useMemo(
-    () => parseContent(paper.content),
-    [paper.content],
-  );
+  const { blocks: rawBlocks } = useMemo(() => parseContent(paper.content), [paper.content]);
   const blockTexts = useMemo(() => rawBlocks.map((b) => b.text), [rawBlocks]);
   const tBlockTexts = useTranslated(blockTexts);
   const blocks = useMemo(
@@ -139,11 +197,11 @@ function PaperDetail() {
     [rawBlocks, tBlockTexts],
   );
   const readingMinutes = useMemo(() => estimateReadingMinutes(paper.content), [paper.content]);
-  // The server renders Italian and the visitor's language is applied right
-  // after hydration: wait for mount so the PDF is fetched once, in the right language.
+  // The PDF of the page language. The link is in the server-rendered page (so
+  // search engines find the full paper); the reader itself starts in the browser.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const pdfUrl = mounted ? pickPdfUrl(paper, lang) : null;
+  const pdfUrl = pickPdfUrl(paper, lang);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -195,10 +253,9 @@ function PaperDetail() {
               ),
             )}
           </div>
-
         </div>
 
-        {pdfUrl && <PdfPreview key={pdfUrl} url={pdfUrl} title={paper.title} t={t} />}
+        {pdfUrl && <PdfPreview key={pdfUrl} url={pdfUrl} title={tTitle} t={t} mounted={mounted} />}
 
         {paper.related && paper.related.length > 0 && (
           <RelatedPapers items={paper.related} lang={lang} t={t} />
@@ -248,13 +305,35 @@ function RelatedPapers({
   );
 }
 
-function PdfPreview({ url, t }: { url: string; title: string; t: ReturnType<typeof useT> }) {
+function PdfPreview({
+  url,
+  title,
+  t,
+  mounted,
+}: {
+  url: string;
+  title: string;
+  t: ReturnType<typeof useT>;
+  mounted: boolean;
+}) {
   return (
     <section id="pdf-reader" className="mt-12 pt-8 border-t border-border scroll-mt-24">
-      <h2 className="font-display text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-4">
-        {t("paper.pdfHeading")}
-      </h2>
-      <PdfCanvasViewer url={url} />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 mb-4">
+        <h2 className="font-display text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+          {t("paper.pdfHeading")}
+        </h2>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener"
+          type="application/pdf"
+          title={title}
+          className="font-display text-[11px] font-bold uppercase tracking-widest text-primary hover:underline underline-offset-4"
+        >
+          {t("paper.openPdf")} ↗
+        </a>
+      </div>
+      {mounted ? <PdfCanvasViewer url={url} /> : null}
     </section>
   );
 }

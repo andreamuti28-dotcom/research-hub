@@ -2,26 +2,26 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useConsent } from "@/hooks/use-consent";
-import { useT } from "@/lib/i18n";
+import { i18n, useT } from "@/lib/i18n";
+import { DEFAULT_LANG, langFromHref, pageMeta, seoLinks } from "@/lib/locale";
 
 export const Route = createFileRoute("/cookie-policy")({
-  head: () => ({
-    meta: [
-      { title: "Cookie Policy — Andrea Muti" },
-      {
-        name: "description",
-        content:
-          "Elenco dei cookie e degli identificatori usati da questo sito, finalità, durata e modalità di revoca del consenso.",
-      },
-      { property: "og:title", content: "Cookie Policy — Andrea Muti" },
-      { property: "og:description", content: "Cookie usati dal sito e gestione del consenso." },
-      { property: "og:url", content: "https://www.andreamuti.com/cookie-policy" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "Cookie Policy — Andrea Muti" },
-      { name: "twitter:description", content: "Cookie usati dal sito e gestione del consenso." },
-    ],
-    links: [{ rel: "canonical", href: "https://www.andreamuti.com/cookie-policy" }],
-  }),
+  loader: ({ location }) => ({ lang: langFromHref(location.publicHref) }),
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const seo = seoLinks("/cookie-policy", lang);
+    return {
+      meta: [
+        ...pageMeta({
+          title: i18n[lang]["seo.cookie.title"],
+          description: i18n[lang]["seo.cookie.description"],
+        }),
+        { name: "twitter:card", content: "summary" },
+        ...seo.meta,
+      ],
+      links: seo.links,
+    };
+  },
   component: CookiePolicyPage,
 });
 
@@ -116,8 +116,12 @@ function CookiePolicyPage() {
           </section>
 
           <p className="text-xs text-muted-foreground mt-12">
-            {t("common.lastUpdated")}: {" "}
-            {new Date().toLocaleDateString(t("common.monthLocale"), { month: "long", year: "numeric" })}.
+            {t("common.lastUpdated")}:{" "}
+            {new Date().toLocaleDateString(t("common.monthLocale"), {
+              month: "long",
+              year: "numeric",
+            })}
+            .
           </p>
         </div>
 

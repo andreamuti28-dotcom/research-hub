@@ -13,6 +13,8 @@ export interface Paper {
   /** PDF per lingua (es. { it: "/pdf/slug/it.pdf" }). Ha la precedenza su pdfUrl. */
   pdfUrls?: Partial<Record<string, string>>;
   publishedDate: string;
+  /** Last change to the paper (ISO timestamp), when known. */
+  updatedAt?: string | null;
   isPublished: boolean;
   views: number;
   downloads: number;
@@ -47,6 +49,9 @@ export function formatDate(iso: string, lang: Lang = "it"): string {
   return new Date(iso).toLocaleDateString(LOCALE_MAP[lang] ?? "it-IT", {
     month: "long",
     year: "numeric",
+    // Dates are calendar days (YYYY-MM-DD): read them in UTC so the server and
+    // every visitor's browser show the same day.
+    timeZone: "UTC",
   });
 }
 
@@ -55,6 +60,7 @@ export function formatDateShort(iso: string, lang: Lang = "it"): string {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 

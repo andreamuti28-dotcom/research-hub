@@ -12,7 +12,7 @@ import { recordSiteVisit } from "@/lib/site-visits.functions";
 import { listPublishedDashboards } from "@/lib/dashboards.functions";
 import { dashboardPath } from "@/lib/dashboard-registry";
 import { supabase } from "@/integrations/supabase/client";
-import { useT } from "@/lib/i18n";
+import { i18n, useT } from "@/lib/i18n";
 import { useTranslated, useTranslatedLive } from "@/hooks/use-translated";
 import { useDashboardLabels } from "@/hooks/use-dashboard-labels";
 import { useServerFn } from "@tanstack/react-start";
@@ -23,10 +23,17 @@ import { useLanguage } from "@/hooks/use-language";
 import { useConsent } from "@/hooks/use-consent";
 import { MarketReportCard } from "@/components/MarketReportCard";
 import { InterestMini } from "@/components/InterestMini";
-import { useCountUp } from "@/hooks/use-motion";
 import { formatDate } from "@/data/papers";
 import { tagSlug } from "@/lib/paper-tags";
-import { ogImageMeta } from "@/lib/og";
+import { DEFAULT_LANG, langFromHref, pageMeta, seoLinks } from "@/lib/locale";
+import { primeTranslations } from "@/lib/translation-query";
+import {
+  dashboardLabelTexts,
+  homeHeroTexts,
+  paperRowTexts,
+  pickHomeDashboards,
+  routableDashboards,
+} from "@/lib/page-texts";
 
 const papersQuery = {
   queryKey: ["papers", "published"] as const,
@@ -48,46 +55,35 @@ const dashboardsQuery = {
 };
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Andrea Muti ricercatore indipendente in finanza" },
-      {
-        name: "description",
-        content:
-          "Paper, dashboard interattive e report giornalieri sui mercati finanziari: risk management, derivati, crypto e macroeconomia.",
-      },
-      {
-        property: "og:title",
-        content: "Andrea Muti ricercatore indipendente in finanza",
-      },
-      {
-        property: "og:description",
-        content:
-          "Paper, dashboard interattive e report giornalieri sui mercati finanziari: risk management, derivati, crypto e macroeconomia.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://www.andreamuti.com/" },
-      { name: "twitter:card", content: "summary_large_image" },
-      {
-        name: "twitter:title",
-        content: "Andrea Muti ricercatore indipendente in finanza",
-      },
-      {
-        name: "twitter:description",
-        content:
-          "Paper, dashboard interattive e report giornalieri sui mercati finanziari: risk management, derivati, crypto e macroeconomia.",
-      },
-      ...ogImageMeta(),
-    ],
-    links: [{ rel: "canonical", href: "https://www.andreamuti.com/" }],
-  }),
-  loader: ({ context }) =>
-    Promise.all([
+  loader: async ({ context, location }) => {
+    const lang = langFromHref(location.publicHref);
+    const [papers, settings, , dashboards] = await Promise.all([
       context.queryClient.ensureQueryData(papersQuery),
       context.queryClient.ensureQueryData(siteSettingsQuery),
       context.queryClient.ensureQueryData(latestMarketReportQuery),
       context.queryClient.ensureQueryData(dashboardsQuery),
-    ]),
+    ]);
+    await primeTranslations(context.queryClient, lang, [
+      homeHeroTexts(settings),
+      ...papers.slice(0, 6).map(paperRowTexts),
+      dashboardLabelTexts(pickHomeDashboards(dashboards, settings)),
+    ]);
+    return { lang };
+  },
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const seo = seoLinks("/", lang);
+    return {
+      meta: [
+        ...pageMeta({
+          title: i18n[lang]["seo.home.title"],
+          description: i18n[lang]["seo.home.description"],
+        }),
+        ...seo.meta,
+      ],
+      links: seo.links,
+    };
+  },
   component: Index,
 });
 
@@ -113,12 +109,9 @@ function Index() {
     gcTime: Infinity,
   });
   const formattedItText = formattedIt?.text ?? rawContent;
-  const [marketDisclaimer, heroKicker, heroTagline, heroBio] = useTranslated([
-    settings.homeMarketDisclaimer,
-    settings.heroKicker,
-    settings.heroTitle,
-    settings.heroIntro,
-  ]);
+  const [marketDisclaimer, heroKicker, heroTagline, heroBio] = useTranslated(
+    homeHeroTexts(settings),
+  );
   const [reportContentTranslated] = useTranslatedLive([formattedItText]);
   const reportContent = formatReportLocal(
     unescapeMarkdown(lang === "it" ? formattedItText : reportContentTranslated),
@@ -128,20 +121,13 @@ function Index() {
         day: "numeric",
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       })
     : "";
 
   // Dashboards: the mini compound-interest widget plus a short list.
-  const routableDashboards = dashboards.filter((d) => dashboardPath(d.component_key));
-  const featuredDashboards = settings.featuredDashboardIds
-    .map((id) => routableDashboards.find((d) => d.id === id))
-    .filter((d): d is (typeof routableDashboards)[number] => Boolean(d));
-  const listDashboards = [
-    ...featuredDashboards,
-    ...routableDashboards.filter((d) => !featuredDashboards.includes(d)),
-  ]
-    .filter((d) => d.component_key !== "interesse-composto")
-    .slice(0, 3);
+  const routable = routableDashboards(dashboards);
+  const listDashboards = pickHomeDashboards(dashboards, settings);
   const listDashboardLabels = useDashboardLabels(listDashboards);
   const interestPath = dashboardPath("interesse-composto");
 
@@ -191,11 +177,10 @@ function Index() {
   // Papers: newest first (the server already sorts by effective date).
   const latestPaper = papers[0];
   const recentPapers = papers.slice(1, 6);
-  const [latestTitle, latestAbstract] = useTranslated([
-    latestPaper?.title ?? "",
-    latestPaper?.abstract ?? "",
-  ]);
-  const paperCount = useCountUp(papers.length);
+  const [latestTitle, latestAbstract] = useTranslated(paperRowTexts(latestPaper));
+  // The real number is always in the page: crawlers and AI assistants read it
+  // as it is, without a counting animation that would show them a zero.
+  const paperCount = papers.length;
 
   // Topics: every tag in use, most frequent first.
   const topics = useMemo(() => {
@@ -273,7 +258,9 @@ function Index() {
               <p className="font-editorial text-[22px] sm:text-[30px] font-medium leading-none tabular-nums">
                 {paperCount}
               </p>
-              <p className="mt-1.5 sm:mt-2 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">{t("home.cred.papers")}</p>
+              <p className="mt-1.5 sm:mt-2 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">
+                {t("home.cred.papers")}
+              </p>
             </div>
             <a
               href={settings.forbesUrl || undefined}
@@ -292,7 +279,9 @@ function Index() {
               <p className="font-editorial text-[13.5px] sm:text-[18px] font-medium leading-tight whitespace-pre-line">
                 {t("home.cred.clubTitle")}
               </p>
-              <p className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">{t("home.cred.club")}</p>
+              <p className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-sm leading-snug text-brand-muted font-display">
+                {t("home.cred.club")}
+              </p>
             </div>
           </div>
         </div>
@@ -363,13 +352,13 @@ function Index() {
       )}
 
       {/* ---------- Interactive dashboards ---------- */}
-      {routableDashboards.length > 0 && (
+      {routable.length > 0 && (
         <section className="bg-brand text-brand-fg mt-8">
           <div className="max-w-[1240px] mx-auto px-6 sm:px-8 py-12">
             <div className="flex flex-wrap justify-between items-end gap-6">
               <div className="am-reveal">
                 <p className="text-[13px] font-semibold uppercase tracking-[0.1em] text-gold font-display">
-                  {t("home.dash.kicker", routableDashboards.length)}
+                  {t("home.dash.kicker", routable.length)}
                 </p>
                 <h2 className="mt-3 font-editorial font-medium text-[34px] leading-[1.1]">
                   {t("home.dash.title")}

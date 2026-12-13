@@ -1,5 +1,6 @@
 import { useLanguage } from "@/hooks/use-language";
 import { useTranslated } from "@/hooks/use-translated";
+import { dashboardLabelTexts } from "@/lib/page-texts";
 
 type DashboardLike = {
   title: string;
@@ -18,7 +19,7 @@ export type DashboardLabels = { title: string; description: string | null };
  */
 export function useDashboardLabels(items: DashboardLike[]): DashboardLabels[] {
   const { lang } = useLanguage();
-  const texts = items.flatMap((d) => [d.title, d.description ?? ""]);
+  const texts = dashboardLabelTexts(items);
   const translated = useTranslated(texts);
 
   return items.map((d, i) => {

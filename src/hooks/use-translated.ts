@@ -2,16 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useLanguage } from "@/hooks/use-language";
 import { getCachedTranslationBatch, translateLiveBatch } from "@/lib/translate.functions";
+import {
+  fetchTranslations,
+  needsTranslation,
+  translationQueryKey,
+  type TranslationResult,
+} from "@/lib/translation-query";
 
 const SOURCE = "it" as const;
 const CLIENT_TRANSLATION_CHUNK_SIZE = 50;
 const TRANSLATION_QUERY_VERSION = "v7-cache-only";
 const LIVE_CHUNK_SIZE = 20;
-
-type TranslationResult = {
-  translations: string[];
-  missing: boolean;
-};
 
 function hash(s: string): string {
   let h = 5381;
@@ -36,28 +37,19 @@ function unwrapTranslations(results: TranslationResult[]) {
 }
 
 /**
- * Translate a stable list of strings to the current UI language.
- * When language equals source (it), returns originals immediately.
+ * Translate a stable list of strings to the page language.
+ * Italian (the source) returns the originals immediately. Route loaders read
+ * the same query ahead of time (primeTranslations), so pages are rendered on
+ * the server already translated.
  */
 export function useTranslated(texts: string[]): string[] {
   const { lang } = useLanguage();
-  const callFn = useServerFn(getCachedTranslationBatch);
-  const needsTranslation = lang !== SOURCE && texts.some((t) => t.trim().length > 0);
-  const key = cacheKey(lang, texts);
+  const needs = needsTranslation(lang, texts);
 
   const { data } = useQuery({
-    queryKey: ["translate", key],
-    queryFn: async () => {
-      const chunks: string[][] = [];
-      for (let i = 0; i < texts.length; i += CLIENT_TRANSLATION_CHUNK_SIZE) {
-        chunks.push(texts.slice(i, i + CLIENT_TRANSLATION_CHUNK_SIZE));
-      }
-      const results = await Promise.all(
-        chunks.map((c) => callFn({ data: { texts: c, target: lang } })),
-      );
-      return unwrapTranslations(results);
-    },
-    enabled: needsTranslation,
+    queryKey: translationQueryKey(lang, texts),
+    queryFn: () => fetchTranslations(lang, texts),
+    enabled: needs,
     retry: 1,
     staleTime: Infinity,
     gcTime: Infinity,
@@ -66,7 +58,7 @@ export function useTranslated(texts: string[]): string[] {
       query.state.data?.missing && query.state.dataUpdateCount < 40 ? 1500 : false,
   });
 
-  if (!needsTranslation) return texts;
+  if (!needs) return texts;
   return data?.translations ?? texts;
 }
 

@@ -1,26 +1,26 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { useT } from "@/lib/i18n";
+import { i18n, useT } from "@/lib/i18n";
+import { DEFAULT_LANG, langFromHref, pageMeta, seoLinks } from "@/lib/locale";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({
-    meta: [
-      { title: "Privacy & Cookie — Andrea Muti" },
-      {
-        name: "description",
-        content:
-          "Informativa privacy e cookie del sito di Andrea Muti, ricercatore indipendente.",
-      },
-      { property: "og:title", content: "Privacy & Cookie — Andrea Muti" },
-      { property: "og:description", content: "Informativa privacy e cookie del sito." },
-      { property: "og:url", content: "https://www.andreamuti.com/privacy" },
-      { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "Privacy & Cookie — Andrea Muti" },
-      { name: "twitter:description", content: "Informativa privacy e cookie del sito." },
-    ],
-    links: [{ rel: "canonical", href: "https://www.andreamuti.com/privacy" }],
-  }),
+  loader: ({ location }) => ({ lang: langFromHref(location.publicHref) }),
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const seo = seoLinks("/privacy", lang);
+    return {
+      meta: [
+        ...pageMeta({
+          title: i18n[lang]["seo.privacy.title"],
+          description: i18n[lang]["seo.privacy.description"],
+        }),
+        { name: "twitter:card", content: "summary" },
+        ...seo.meta,
+      ],
+      links: seo.links,
+    };
+  },
   component: PrivacyPage,
 });
 
@@ -104,7 +104,12 @@ function PrivacyPage() {
           </section>
 
           <p className="text-xs text-muted-foreground mt-12">
-            {t("common.lastUpdated")}: {new Date().toLocaleDateString(t("common.monthLocale"), { month: "long", year: "numeric" })}.
+            {t("common.lastUpdated")}:{" "}
+            {new Date().toLocaleDateString(t("common.monthLocale"), {
+              month: "long",
+              year: "numeric",
+            })}
+            .
           </p>
         </div>
 

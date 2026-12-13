@@ -4,16 +4,22 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
 
 import { themeBootstrapScript } from "@/hooks/use-theme";
-import { LanguageProvider, langBootstrapScript } from "@/hooks/use-language";
+import { LanguageProvider, langDir } from "@/hooks/use-language";
 import { CookieConsent } from "@/components/CookieConsent";
 import { Toaster } from "@/components/ui/sonner";
-import { useSiteSettings } from "@/hooks/use-site-settings";
+import { siteSettingsQuery, useSiteSettings } from "@/hooks/use-site-settings";
 import { i18n } from "@/lib/i18n";
+import { DEFAULT_LANG, OG_LOCALE, SITE_URL, langFromHref, pageMeta } from "@/lib/locale";
+import { ogImageMeta } from "@/lib/og";
+import { personJsonLd, websiteJsonLd } from "@/lib/profile";
+import type { LangState } from "@/router";
+import portraitAsset from "@/assets/portrait.jpg";
 
 import appCss from "../styles.css?url";
 
@@ -72,88 +78,66 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   );
 }
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Andrea Muti — Ricerca in Finanza Quantitativa e Risk Management" },
-      {
-        name: "description",
-        content:
-          "Studente di Economia e finanza. Pubblico analisi tecniche su risk management, derivati, crypto, mercati finanziari e geopolitica.",
-      },
-      { name: "author", content: "Andrea Muti" },
-      { name: "google-site-verification", content: "gHd0k9VUZ9v5UGeKwg1uMMfWOt_ul1gqfnm6wErCOls" },
-      { name: "robots", content: "index, follow, max-image-preview:large" },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "Andrea Muti" },
-      { property: "og:locale", content: "it_IT" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@andreamuti" },
-      {
-        property: "og:title",
-        content: "Andrea Muti — Ricerca in Finanza Quantitativa e Risk Management",
-      },
-      {
-        name: "twitter:title",
-        content: "Andrea Muti — Ricerca in Finanza Quantitativa e Risk Management",
-      },
-      {
-        property: "og:description",
-        content:
-          "Studente di Economia e finanza. Pubblico analisi tecniche su risk management, derivati, crypto, mercati finanziari e geopolitica.",
-      },
-      {
-        name: "twitter:description",
-        content:
-          "Studente di Economia e finanza. Pubblico analisi tecniche su risk management, derivati, crypto, mercati finanziari e geopolitica.",
-      },
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
-      { rel: "shortcut icon", type: "image/x-icon", href: "/favicon.ico" },
-      { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
-      { rel: "icon", type: "image/png", sizes: "192x192", href: "/icon-192.png" },
-      { rel: "icon", type: "image/png", sizes: "512x512", href: "/icon-512.png" },
-      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
-      { rel: "alternate", hrefLang: "it", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "en", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "es", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "de", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "fr", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "hi", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "zh", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "ru", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "ar", href: "https://www.andreamuti.com/" },
-      { rel: "alternate", hrefLang: "x-default", href: "https://www.andreamuti.com/" },
-    ],
-    scripts: [
-      {
-        type: "application/ld+json",
-        children: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          name: "Andrea Muti",
-          url: "https://www.andreamuti.com/",
-          inLanguage: "it",
+export const Route = createRootRouteWithContext<{
+  queryClient: QueryClient;
+  langState: LangState;
+}>()({
+  // Language of the page (from the URL) and the profile data for the
+  // structured data below.
+  loader: async ({ context, location }) => {
+    const lang = langFromHref(location.publicHref);
+    let portraitUrl: string | null = null;
+    let linkedinUrl: string | null = null;
+    try {
+      const settings = await context.queryClient.ensureQueryData(siteSettingsQuery);
+      portraitUrl = settings.portraitUrl;
+      linkedinUrl = settings.linkedinUrl;
+    } catch {
+      /* the page still renders with the defaults */
+    }
+    return { lang, portraitUrl, linkedinUrl };
+  },
+  head: ({ loaderData }) => {
+    const lang = loaderData?.lang ?? DEFAULT_LANG;
+    const portrait = loaderData?.portraitUrl ?? `${SITE_URL}${portraitAsset}`;
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        ...pageMeta({
+          title: i18n[lang]["seo.home.title"],
+          description: i18n[lang]["seo.home.description"],
         }),
-      },
-      {
-        type: "application/ld+json",
-        children: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Person",
-          name: "Andrea Muti",
-          url: "https://www.andreamuti.com/",
-          jobTitle: "Ricercatore indipendente",
-          description: "Ricercatore indipendente in finanza quantitativa, mercati e investimenti.",
-          sameAs: ["https://www.linkedin.com"],
-        }),
-      },
-    ],
-  }),
+        { name: "author", content: "Andrea Muti" },
+        {
+          name: "google-site-verification",
+          content: "gHd0k9VUZ9v5UGeKwg1uMMfWOt_ul1gqfnm6wErCOls",
+        },
+        { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" },
+        { property: "og:site_name", content: "Andrea Muti" },
+        { property: "og:locale", content: OG_LOCALE[lang] },
+        ...ogImageMeta(),
+      ],
+      links: [
+        { rel: "stylesheet", href: appCss },
+        { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
+        { rel: "shortcut icon", type: "image/x-icon", href: "/favicon.ico" },
+        { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
+        { rel: "icon", type: "image/png", sizes: "192x192", href: "/icon-192.png" },
+        { rel: "icon", type: "image/png", sizes: "512x512", href: "/icon-512.png" },
+        { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+      ],
+      scripts: [
+        { type: "application/ld+json", children: JSON.stringify(websiteJsonLd()) },
+        {
+          type: "application/ld+json",
+          children: JSON.stringify(
+            personJsonLd(lang, { image: portrait, linkedin: loaderData?.linkedinUrl }),
+          ),
+        },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -161,12 +145,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: React.ReactNode }) {
+  // The server writes the page language from the URL, so <html lang> is right
+  // before any script runs.
+  const lang = useRouterState({
+    select: (s) => langFromHref((s.resolvedLocation ?? s.location).publicHref),
+  });
   return (
-    <html lang="it" suppressHydrationWarning>
+    <html lang={lang} dir={langDir(lang)} suppressHydrationWarning>
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
-        <script dangerouslySetInnerHTML={{ __html: langBootstrapScript }} />
       </head>
       <body>
         {children}
