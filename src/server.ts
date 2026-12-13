@@ -294,8 +294,8 @@ export default {
       const redirect =
         httpToHttpsRedirect(request) ??
         apexToWwwRedirect(request) ??
-        languagePathRedirect(request) ??
-        renamedPaperRedirect(request);
+        renamedPaperRedirect(request) ??
+        languagePathRedirect(request);
       if (redirect) return redirect;
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

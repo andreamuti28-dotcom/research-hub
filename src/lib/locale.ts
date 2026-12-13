@@ -123,7 +123,6 @@ export function seoLinks(pathname: string, lang: Lang): { meta: MetaTag[]; links
   if (translated) {
     for (const l of LANGUAGES) {
       links.push({ rel: "alternate", hrefLang: HREFLANG[l], href: absoluteUrl(pathname, l) });
-      if (l !== pageLang) meta.push({ property: "og:locale:alternate", content: OG_LOCALE[l] });
     }
     links.push({
       rel: "alternate",
